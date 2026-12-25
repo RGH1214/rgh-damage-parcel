@@ -75,7 +75,7 @@ h2{font-size:21px;line-height:1.35;margin:0 0 14px}
 label{display:block;font-weight:600;margin-bottom:14px}label input{margin-top:4px;font-weight:400}
 .err{color:var(--red);font-weight:600;margin:0 0 12px}
 .row{display:flex;flex-wrap:wrap;gap:10px}.row button{flex:1 1 150px}
-.pick{position:relative}.pick input{position:absolute;opacity:0;inset:0;height:100%;cursor:pointer}.pick span{display:block;margin-top:4px;padding:14px;border:2px dashed var(--ok);border-radius:8px;text-align:center}.pick input:focus-visible+span{outline:3px solid #2b6fff;outline-offset:2px}
+.pick{position:relative}.pick input{position:absolute;opacity:0;inset:0;height:100%;cursor:pointer}.pick span{display:block;margin-top:4px;padding:14px;border:2px dashed var(--ok);border-radius:12px;text-align:center;font-weight:600}.pick.cam span{background:var(--ok);color:#0b1f16;border-style:solid;font-size:17px;padding:16px}.pick.old span{border:0;margin:0;padding:12px;font-weight:400;color:var(--soft);text-decoration:underline}.pick input:focus-visible+span{outline:3px solid #2b6fff;outline-offset:2px}
 video{display:block;width:100%;max-height:240px;background:#000;border-radius:8px}#vs{margin:8px 0 14px;font-weight:600;font-size:15px}#mv{margin-bottom:8px}#mvn{margin:0 0 16px;font-size:15px;font-weight:600;overflow-wrap:anywhere}
 #uOk:disabled{opacity:.55;cursor:not-allowed}
 #login{padding-block:12vh}#login form{max-width:420px;margin:auto}#login button{width:100%}button:disabled{opacity:.6}
@@ -87,7 +87,8 @@ video{display:block;width:100%;max-height:240px;background:#000;border-radius:8p
 <label>Item එක<input id="item" autocomplete="off"></label>
 <label>COD මුළු ගාණ, delivery එකත් එක්ක (රු.)<input id="amt" inputmode="numeric" autocomplete="off"></label><p id="calc" style="margin:-6px 0 14px;font-weight:600"></p>
 <label>Parcel එක ලැබුණු දවස<input id="day" type="date"></label>
-<label class="pick">Damage video එක<input id="vid" type="file" accept="video/*"><span>Phone එකෙන් video එක තෝරන්න</span></label>
+<label class="pick cam" style="margin-bottom:0">Damage video එක<input id="vid" type="file" accept="video/*" capture="environment"><span>Camera එකෙන් video එක ගන්න</span></label>
+<label class="pick old"><input id="vid2" type="file" accept="video/*"><span>කලින් ගත්ත video එකක් තෝරන්න</span></label>
 <div id="vbox" hidden><video id="pv" muted playsinline controls></video><p id="vs" role="status"></p></div>
 <p class="err" id="err" role="alert" hidden></p>
 <div class="row"><button type="button" data-x>අවලංගු කරන්න</button><button class="main">Mail එක බලන්න</button></div>
@@ -185,8 +186,8 @@ const squeeze=(file,on)=>new Promise((ok,no)=>{
  };
  v.muted=true;v.controls=false;v.src=url(file);v.load()});
 const WHY={long:'Video එක දිග වැඩියි. විනාඩි 5කට අඩු එකක් දාන්න.',read:'මේ video එක phone එකේ browser එකෙන් කියවන්න බෑ. වෙන video එකක් දාන්න.',phone:'මේ phone එකේ video එක පොඩි කරන්න බෑ. 17 MB ට අඩු video එකක් දාන්න.',big:'Video එක තාම ලොකුයි. කොට video එකක් දාන්න.'};
-const clearVid=()=>{run++;stopRun?.();stopRun=null;ready=null;busy=false;$('vbox').hidden=true;$('vs').textContent='';$('pv').removeAttribute('src');$('vid').value=''};
-$('vid').onchange=async()=>{const file=$('vid').files[0];if(!file)return;
+const clearVid=()=>{run++;stopRun?.();stopRun=null;ready=null;busy=false;$('vbox').hidden=true;$('vs').textContent='';$('pv').removeAttribute('src');$('vid').value=$('vid2').value=''};
+$('vid').onchange=$('vid2').onchange=async e=>{const file=e.target.files[0];if(!file)return;
  stopRun?.();stopRun=null;const me=++run;ready=null;busy=false;fail();$('vbox').hidden=false;
  if(file.size<=MAX){ready={blob:file,name:file.name};$('pv').controls=true;$('pv').src=url(file);$('vs').textContent='Video එක ලෑස්තියි: '+mb(file.size);return}
  busy=true;
@@ -231,7 +232,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(d.rem)showMail(g(d.rem),true);
  if(d.vid)showVid(g(d.vid));
  if(d.undo)askUndo(g(d.undo));
- if(d.paid){cur=g(d.paid);$('pInfo').textContent=cur.wb+', '+cur.item+', '+rs(cur.amt);$('pday').value=ago(0);err('perr');$('dPaid').showModal()}});
+ if(d.paid){cur=g(d.paid);$('pInfo').textContent=cur.wb+', '+cur.item+', '+rs(cur.amt);$('pday').value=ago(0);err('perr');hold($('pOk'),'ඔව්, ලැබුණා');$('dPaid').showModal()}});
 let vrun=0;const seen={};
 const showVid=async c=>{const me=++vrun;$('hv').textContent=c.wb+', '+c.item;$('sv').hidden=true;$('svs').textContent='Video එක ගන්නවා, ඉන්න...';$('dVid').showModal();
  if(!seen[c.id]){let o;try{o=await srv('api',token,'video',{id:c.id})}catch(e){}
@@ -239,7 +240,9 @@ const showVid=async c=>{const me=++vrun;$('hv').textContent=c.wb+', '+c.item;$('
   const s=atob(o.b64),u=new Uint8Array(s.length);for(let i=0;i<u.length;i++)u[i]=s.charCodeAt(i);seen[c.id]=URL.createObjectURL(new Blob([u],{type:o.type}))}
  if(me!==vrun)return;$('svs').textContent='';$('sv').src=seen[c.id];$('sv').hidden=false};
 $('dVid').addEventListener('close',()=>{vrun++;$('sv').pause()});
-let ucur=null,ut;
+let ucur=null,ut,ht;
+const hold=(b,yes)=>{let n=5;b.disabled=true;b.textContent='තත්පර '+n+'ක් ඉන්න';clearInterval(ht);ht=setInterval(()=>{n--;if(n>0)b.textContent='තත්පර '+n+'ක් ඉන්න';else{clearInterval(ht);b.disabled=false;b.textContent=yes}},1000)};
+$('dPaid').addEventListener('close',()=>clearInterval(ht));
 const askUndo=c=>{ucur=c;let n=5;const b=$('uOk'),yes='ඔව්, "සල්ලි නෑ" කරන්න';
  $('uInfo').textContent=c.wb+', '+c.item+', '+rs(c.amt)+'. සල්ලි ලැබුණු දවස: '+c.paid;
  b.disabled=true;b.textContent='තත්පර '+n+'ක් ඉන්න';clearInterval(ut);
