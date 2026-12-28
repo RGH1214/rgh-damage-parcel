@@ -186,16 +186,40 @@ const squeeze=(file,on)=>new Promise((ok,no)=>{
   try{await v.play();if(dead)return;rec.start(1000);step()}catch(e){if(!dead){end();no('phone')}}
  };
  v.muted=true;v.controls=false;v.src=url(file);v.load()});
-const WHY={long:'Video එක දිග වැඩියි. විනාඩි 5කට අඩු එකක් දාන්න.',read:'මේ video එක phone එකේ browser එකෙන් කියවන්න බෑ. වෙන video එකක් දාන්න.',phone:'මේ phone එකේ video එක පොඩි කරන්න බෑ. 17 MB ට අඩු video එකක් දාන්න.',big:'Video එක තාම ලොකුයි. කොට video එකක් දාන්න.'};
+// Removes the sound from an MP4 or MOV without touching the picture: blanks the audio samples and the audio track.
+const mute=async file=>{
+ const u=new Uint8Array(await file.arrayBuffer()),d=new DataView(u.buffer),N=u.length;
+ const ty=p=>String.fromCharCode(u[p],u[p+1],u[p+2],u[p+3]);
+ const kids=(a,z)=>{const r=[];while(a+8<=z){let s=d.getUint32(a),h=8;if(s===1){s=Number(d.getBigUint64(a+8));h=16}else if(s===0)s=z-a;if(s<h||a+s>z)throw 'mute';r.push({t:ty(a+4),a,b:a+h,z:a+s});a+=s}return r};
+ const one=(x,t)=>{const k=kids(x.b,x.z).find(k=>k.t===t);if(!k)throw 'mute';return k};
+ const top=kids(0,N),moov=top.find(x=>x.t==='moov');
+ if(!moov||top.some(x=>x.t==='moof'))throw 'mute';
+ const kind=t=>{const h=one(one(t,'mdia'),'hdlr');return ty(h.b+8)};
+ const tr=kids(moov.b,moov.z).filter(x=>x.t==='trak').map(t=>[t,kind(t)]);
+ if(!tr.some(x=>x[1]==='vide'))throw 'mute';
+ for(const [t,k] of tr){if(k!=='soun')continue;
+  const st=one(one(one(t,'mdia'),'minf'),'stbl'),ks=kids(st.b,st.z),z=ks.find(x=>x.t==='stsz'),c=ks.find(x=>x.t==='stsc'),o=ks.find(x=>x.t==='stco'||x.t==='co64');
+  if(!z||!c||!o)throw 'mute';
+  const same=d.getUint32(z.b+4),n=d.getUint32(z.b+8),cn=d.getUint32(c.b+4),on=d.getUint32(o.b+4),big=o.t==='co64';
+  let s=0,ci=0;
+  for(let i=0;i<on&&s<n;i++){
+   while(ci+1<cn&&d.getUint32(c.b+8+(ci+1)*12)<=i+1)ci++;
+   let p=big?Number(d.getBigUint64(o.b+8+i*8)):d.getUint32(o.b+8+i*4);
+   for(let j=d.getUint32(c.b+12+ci*12);j>0&&s<n;j--,s++){const l=same||d.getUint32(z.b+12+s*4);if(p+l>N)throw 'mute';u.fill(0,p,p+l);p+=l}
+  }
+  u.fill(0,t.b,t.z);u.set([102,114,101,101],t.a+4);
+ }
+ return new Blob([u],{type:file.type||'video/mp4'})};
+const WHY={mute:'මේ video එකේ සද්දය අයින් කරන්න බැරි වුණා. Camera එකෙන් අලුත් video එකක් ගන්න.',long:'Video එක දිග වැඩියි. විනාඩි 5කට අඩු එකක් දාන්න.',read:'මේ video එක phone එකේ browser එකෙන් කියවන්න බෑ. වෙන video එකක් දාන්න.',phone:'මේ phone එකේ video එක පොඩි කරන්න බෑ. 17 MB ට අඩු video එකක් දාන්න.',big:'Video එක තාම ලොකුයි. කොට video එකක් දාන්න.'};
 const clearVid=()=>{run++;stopRun?.();stopRun=null;ready=null;busy=false;$('vbox').hidden=true;$('vs').textContent='';$('pv').removeAttribute('src');$('vid').value=$('vid2').value=''};
 $('vid').onchange=$('vid2').onchange=async e=>{const file=e.target.files[0];if(!file)return;
  stopRun?.();stopRun=null;const me=++run;ready=null;busy=false;fail();$('vbox').hidden=false;
- if(file.size<=MAX){ready={blob:file,name:file.name};$('pv').controls=true;$('pv').src=url(file);$('vs').textContent='Video එක ලෑස්තියි: '+mb(file.size);return}
- busy=true;
- try{const o=await squeeze(file,(p,l)=>{if(me===run)$('vs').textContent='Video එක පොඩි කරනවා '+Math.round(p*100)+'%. තව තත්පර '+Math.ceil(l)+'ක් විතර. Screen එක off කරන්න එපා.'});
+ busy=true;const small=file.size<=MAX;
+ if(small){$('vs').textContent='සද්දය අයින් කරනවා...';try{const b=await mute(file);if(me!==run)return;busy=false;ready={blob:b,name:file.name};fail();$('pv').controls=true;$('pv').src=url(b);$('vs').textContent='Video එක ලෑස්තියි, සද්දය නෑ: '+mb(b.size);return}catch(e){if(me!==run)return}}
+ try{const o=await squeeze(file,(p,l)=>{if(me===run)$('vs').textContent=(small?'සද්දය අයින් කරනවා ':'Video එක පොඩි කරනවා ')+Math.round(p*100)+'%. තව තත්පර '+Math.ceil(l)+'ක් විතර. Screen එක off කරන්න එපා.'});
   if(me!==run)return;if(o.blob.size>MAX)throw 'big';
-  ready=o;fail();$('pv').controls=true;$('pv').src=url(o.blob);$('vs').textContent='Video එක ලෑස්තියි: '+mb(file.size)+' එක '+mb(o.blob.size)+' කළා.';
- }catch(e){if(me!==run||e==='cancel')return;clearVid();fail(WHY[e]||WHY.phone)}
+  ready=o;fail();$('pv').controls=true;$('pv').src=url(o.blob);$('vs').textContent='Video එක ලෑස්තියි, සද්දය නෑ: '+mb(o.blob.size);
+ }catch(e){if(me!==run||e==='cancel')return;clearVid();fail(small&&e!=='long'?WHY.mute:WHY[e]||WHY.phone)}
  finally{if(me===run)busy=false}};
 $('dForm').addEventListener('close',()=>{if(busy)clearVid();else $('pv').pause()});
 $('dMail').addEventListener('close',()=>$('mv').pause());
